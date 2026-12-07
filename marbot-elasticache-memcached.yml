@@ -127,7 +127,7 @@ Resources:
           {
             "Type": "monitoring-jump-start-connection",
             "StackTemplate": "marbot-elasticache-memcached",
-            "StackVersion": "1.8.0",
+            "StackVersion": "1.9.0",
             "Partition": "${AWS::Partition}",
             "AccountId": "${AWS::AccountId}",
             "Region": "${AWS::Region}",
@@ -217,108 +217,81 @@ Resources:
     Properties:
       Code:
         ZipFile: |
-          'use strict';
           const response = require('cfn-response');
           const { ElastiCacheClient, DescribeCacheClustersCommand, ModifyCacheClusterCommand } = require('@aws-sdk/client-elasticache');
           const elasticache = new ElastiCacheClient({apiVersion: '2015-02-02'});
-          exports.handler = (event, context, cb) => {
-            console.log(JSON.stringify(event));
-            const failed = (err) => {
-              console.log(JSON.stringify(err));
-              response.send(event, context, response.FAILED, {});
-            }
-            const success = (msg) => {
-              console.log(msg);
-              response.send(event, context, response.SUCCESS, {});
-            };
-            const successCB = (msg) => {
-              return () => {
-                success(msg);
-              }
-            };
-            const describe = (cacheClusterId, cb) => {
-              elasticache.send(new DescribeCacheClustersCommand({
-                CacheClusterId: cacheClusterId,
-              }), function(err, data) {
-                if (err) {
-                  failed(err);
-                } else {
-                  if (data.CacheClusters.length === 0) {
-                    failed(new Error('cache cluster does not exist!'));
-                  } else {
-                    const cluster = data.CacheClusters[0];
-                    console.log(JSON.stringify(cluster));
-                    cb(cluster);
-                  }
-                }
-              });
-            };
-            const modify = (cacheClusterId, notificationTopicArn, notificationTopicStatus, cb) => {
-              elasticache.send(new ModifyCacheClusterCommand({
-                CacheClusterId: cacheClusterId,
-                ApplyImmediately: true,
-                NotificationTopicArn: notificationTopicArn,
-                NotificationTopicStatus: notificationTopicStatus
-              }), function(err, data) {
-                if (err) {
-                  failed(err);
-                } else {
-                  cb();
-                }
-              });
-            };
-            const create = (cacheClusterId, notificationTopicArn, cb) => {
-              describe(cacheClusterId, (cluster) => {
-                if ('NotificationConfiguration' in cluster
-                  && cluster.NotificationConfiguration.TopicStatus === 'active') {
-                  console.log('cache cluster already has an active notification configuration!');
-                  cb();
-                } else {
-                  modify(cacheClusterId, notificationTopicArn, 'active', cb);
-                }
-              });
-            };
-            const remove = (cacheClusterId, notificationTopicArn, cb) => {
-              describe(cacheClusterId, (cluster) => {
-                console.log(JSON.stringify(cluster));
-                if ('NotificationConfiguration' in cluster
-                  && cluster.NotificationConfiguration.TopicStatus === 'active'
-                  && cluster.NotificationConfiguration.TopicArn === notificationTopicArn) {
-                  modify(cacheClusterId, '', 'inactive', cb);
-                } else {
-                  console.log('cache cluster was not using the expected notification configuration!');
-                  cb();
-                }
-              });
-            };
-            if (event.RequestType === 'Create') {
-              create(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn, successCB('done'));
-            } else if (event.RequestType === 'Update') {
-              if (event.OldResourceProperties.CacheClusterId !== event.ResourceProperties.CacheClusterId) {
-                remove(event.OldResourceProperties.CacheClusterId, event.OldResourceProperties.NotificationTopicArn, () => {
-                  create(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn, successCB('done'));
-                });
-              } else {
-                describe(event.ResourceProperties.CacheClusterId, (cluster) => {
-                  if ('NotificationConfiguration' in cluster
-                    && cluster.NotificationConfiguration.TopicStatus === 'active'
-                    && cluster.NotificationConfiguration.TopicArn === event.OldResourceProperties.NotificationTopicArn) {
-                    modify(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn, 'active', successCB('done'));
-                  } else {
-                    success('cache cluster was not using the expected notification configuration!');
-                  }
-                });
-              }
-            } else if (event.RequestType === 'Delete') {
-              remove(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn, successCB('done'));
+
+          async function describe(cacheClusterId) {
+            const data = await elasticache.send(new DescribeCacheClustersCommand({
+              CacheClusterId: cacheClusterId,
+            }));
+            if (data.CacheClusters.length === 0) {
+              throw new Error('cache cluster does not exist!');
             } else {
-              failed(new Error(`unsupported RequestType: ${event.RequestType}`));
+              const cluster = data.CacheClusters[0];
+              console.log(JSON.stringify(cluster));
+              return cluster;
+            }
+          }
+          async function modify(cacheClusterId, notificationTopicArn, notificationTopicStatus) {
+            await elasticache.send(new ModifyCacheClusterCommand({
+              CacheClusterId: cacheClusterId,
+              ApplyImmediately: true,
+              NotificationTopicArn: notificationTopicArn,
+              NotificationTopicStatus: notificationTopicStatus
+            }));
+          }
+          async function create(cacheClusterId, notificationTopicArn) {
+            const cluster = await describe(cacheClusterId);
+            if ('NotificationConfiguration' in cluster && cluster.NotificationConfiguration.TopicStatus === 'active') {
+              console.log('cache cluster already has an active notification configuration!');
+            } else {
+              await modify(cacheClusterId, notificationTopicArn, 'active');
+            }
+          }
+          async function remove(cacheClusterId, notificationTopicArn) {
+            const cluster = await describe(cacheClusterId);
+            if ('NotificationConfiguration' in cluster && cluster.NotificationConfiguration.TopicStatus === 'active' && cluster.NotificationConfiguration.TopicArn === notificationTopicArn) {
+              await modify(cacheClusterId, '', 'inactive');
+            } else {
+              console.log('cache cluster was not using the expected notification configuration!');
+            }
+          }
+          exports.handler = async function (event, context) {
+            console.log(`Invoke: ${JSON.stringify(event)}`);
+            try {
+              if (event.RequestType === 'Create') {
+                await create(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn);
+                await response.send(event, context, response.SUCCESS, {});
+              } else if (event.RequestType === 'Update') {
+                if (event.OldResourceProperties.CacheClusterId !== event.ResourceProperties.CacheClusterId) {
+                  await remove(event.OldResourceProperties.CacheClusterId, event.OldResourceProperties.NotificationTopicArn);
+                  await create(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn);
+                  await response.send(event, context, response.SUCCESS, {});
+                } else {
+                  const cluster = await describe(event.ResourceProperties.CacheClusterId);
+                  if ('NotificationConfiguration' in cluster && cluster.NotificationConfiguration.TopicStatus === 'active' && cluster.NotificationConfiguration.TopicArn === event.OldResourceProperties.NotificationTopicArn) {
+                    await modify(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn, 'active');
+                  } else {
+                    console.log('cache cluster was not using the expected notification configuration!');
+                  }
+                  await response.send(event, context, response.SUCCESS, {});
+                }
+              } else if (event.RequestType === 'Delete') {
+                await remove(event.ResourceProperties.CacheClusterId, event.ResourceProperties.NotificationTopicArn);
+                await response.send(event, context, response.SUCCESS, {});
+              } else {
+                throw new Error(`unsupported RequestType: ${event.RequestType}`);
+              }
+            } catch (err) {
+              console.log(err);
+              await response.send(event, context, response.FAILED, {});
             }
           };
       Handler: 'index.handler'
       MemorySize: 128
       Role: !GetAtt 'CustomNotificationTopicConfigurationRole.Arn'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
       Timeout: 10
   CustomNotificationTopicConfigurationRole:
     Type: 'AWS::IAM::Role'
@@ -350,4 +323,4 @@ Outputs:
     Value: 'marbot-elasticache-memcached'
   StackVersion:
     Description: 'Stack version.'
-    Value: '1.8.0'
+    Value: '1.9.0'

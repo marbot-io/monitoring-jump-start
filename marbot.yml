@@ -525,7 +525,7 @@ Resources:
           {
             "Type": "monitoring-jump-start-connection",
             "StackTemplate": "marbot",
-            "StackVersion": "3.4.0",
+            "StackVersion": "3.5.0",
             "Partition": "${AWS::Partition}",
             "AccountId": "${AWS::AccountId}",
             "Region": "${AWS::Region}",
@@ -835,7 +835,7 @@ Resources:
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
       MemorySize: 1024
       Timeout: 30
       Role: !GetAtt 'CloudWatchAlarmFilterRole.Arn'
@@ -844,7 +844,6 @@ Resources:
           TOPIC_ARN: !Ref Topic
       Code:
         ZipFile: |
-          'use strict';
           const { CloudWatchClient, DescribeAlarmsCommand } = require('@aws-sdk/client-cloudwatch');
           const cloudwatch = new CloudWatchClient({apiVersion: '2010-08-01'});
           const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
@@ -854,7 +853,7 @@ Resources:
             'OK': 'OKActions',
             'INSUFFICIENT_DATA':  'InsufficientDataActions'
           };
-          exports.handler = async (event) => {
+          exports.handler = async function (event) {
             console.log(JSON.stringify(event));
             const data = await cloudwatch.send(new DescribeAlarmsCommand({
               AlarmNames: [event.detail.alarmName],
@@ -1518,16 +1517,15 @@ Resources:
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
       MemorySize: 1024
       Timeout: 30
       Role: !GetAtt 'SecurityHubWorkflowRole.Arn'
       Code:
         ZipFile: |
-          'use strict';
           const { SecurityHubClient, BatchUpdateFindingsCommand } = require('@aws-sdk/client-securityhub');
           const securityhub = new SecurityHubClient({apiVersion: '2018-10-26'});
-          exports.handler = async (event) => {
+          exports.handler = async function (event) {
             console.log(JSON.stringify(event));
             await securityhub.send(new BatchUpdateFindingsCommand({
               FindingIdentifiers: event.detail.findings.map((finding) => ({
@@ -2054,47 +2052,38 @@ Resources:
     Properties:
       Code:
         ZipFile: |
-          'use strict';
-          const https = require('https');
-          const querystring = require('querystring');
           const response = require('cfn-response');
-          exports.handler = (event, context, cb) => {
-            console.log(JSON.stringify(event));
-            if (event.RequestType === 'Create' || event.RequestType === 'Update') {
-              const alert = {
-                AccountId: event.ResourceProperties.AccountId,
-                Region: event.ResourceProperties.Region,
-                Message: 'Test alert'
-              };
-              const req = https.request({
-                hostname: 'api.marbot.io',
-                path: `/${event.ResourceProperties.Stage}/endpoint/${event.ResourceProperties.EndpointId}?${querystring.stringify(alert)}`,
-                method: 'GET'
-              }, (res) => {
-                res.on('data', () => {});
-                res.on('end', () => {
-                  if (res.statusCode === 204) {
-                    response.send(event, context, response.SUCCESS, {});
-                  } else {
-                    console.log(`unexpected status code ${res.statusCode}`);
-                    response.send(event, context, response.FAILED, {});
-                  }
-                });
-              });
-              req.on('error', (e) => {
-                console.log(JSON.stringify(err));
-                response.send(event, context, response.FAILED, {});
-              });
-              req.end();
-            } else {
-              response.send(event, context, response.SUCCESS, {});
+          exports.handler = async function (event, context) {
+            console.log(`Invoke: ${JSON.stringify(event)}`);
+            try {
+              if (event.RequestType === 'Delete') {
+                await response.send(event, context, response.SUCCESS, {});
+              } else if (event.RequestType === 'Create' || event.RequestType === 'Update') {
+                const alert = {
+                  AccountId: event.ResourceProperties.AccountId,
+                  Region: event.ResourceProperties.Region,
+                  Message: 'Test alert'
+                };
+                const res = await fetch(`https://api.marbot.io/${event.ResourceProperties.Stage}/endpoint/${event.ResourceProperties.EndpointId}?${new URLSearchParams(alert)}`, {signal: AbortSignal.timeout(10000)});
+                if (res.status === 204) {
+                  await response.send(event, context, response.SUCCESS, {});
+                } else {
+                  console.log(`unexpected status code ${res.status}`);
+                  await response.send(event, context, response.FAILED, {});
+                }
+              } else {
+                throw new Error(`unsupported RequestType: ${event.RequestType}`);
+              }
+            } catch (err) {
+              console.log(err);
+              await response.send(event, context, response.FAILED, {});
             }
           };
       FunctionName: !Ref 'AWS::StackName'
       Handler: 'index.handler'
       MemorySize: 128
       Role: !GetAtt 'TestAlertFunctionRole.Arn'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
       Timeout: 30
   TestAlertFunctionRole:
     Condition: TestEnabled
@@ -2125,7 +2114,7 @@ Outputs:
     Value: 'marbot'
   StackVersion:
     Description: 'Stack version.'
-    Value: '3.4.0'
+    Value: '3.5.0'
   TopicName:
     Description: 'The name of the SNS topic.'
     Value: !GetAtt 'Topic.TopicName'

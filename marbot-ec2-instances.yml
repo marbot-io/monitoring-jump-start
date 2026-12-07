@@ -166,7 +166,7 @@ Resources:
           {
             "Type": "monitoring-jump-start-connection",
             "StackTemplate": "marbot-ec2-instances",
-            "StackVersion": "2.7.0",
+            "StackVersion": "2.8.0",
             "Partition": "${AWS::Partition}",
             "AccountId": "${AWS::AccountId}",
             "Region": "${AWS::Region}",
@@ -368,28 +368,16 @@ Resources:
     Properties:
       Code:
         ZipFile: |
-          'use strict';
-          const https = require('https');
           const response = require('cfn-response');
           const { EC2Client, DescribeInstancesCommand } = require('@aws-sdk/client-ec2');
           const ec2 = new EC2Client({apiVersion: '2016-11-15'});
-          function getData(cb) {
-            https.get('https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/data/network.json', (res) => {
-              if (res.statusCode === 200) {
-                const chunks = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                  const body = Buffer.concat(chunks);
-                  const json = body.toString('utf8');
-                  const data = JSON.parse(json);
-                  cb(null, data);
-                });
-                } else {
-                  cb(new Error(`unexpeczted status code: ${res.statusCode}`));
-                }
-            }).on('error', (err) => {
-              cb(err);
-            });
+          async function getData() {
+            const response = await fetch('https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/data/network.json', {signal: AbortSignal.timeout(10000)});
+            if (response.status === 200) {
+              return response.json();
+            } else {
+              throw new Error(`unexpected status code: ${response.status}`);
+            }
           }
           function format(n, networkUtilizationThreshold) {
             if (n === undefined) {
@@ -397,57 +385,50 @@ Resources:
             }
             return Math.round(n * networkUtilizationThreshold) / 100;
           }
-          exports.handler = (event, context) => {
+          exports.handler = async function (event, context) {
             console.log(`Invoke: ${JSON.stringify(event)}`);
-            if (event.RequestType === 'Delete') {
-              response.send(event, context, response.SUCCESS, {});
-            } else if (event.RequestType === 'Create' || event.RequestType === 'Update') {
-              getData((err, networkData) => {
-                if (err) {
-                  console.log(`Error: ${JSON.stringify(err)}`);
-                  response.send(event, context, response.FAILED, {});
+            try {
+              if (event.RequestType === 'Delete') {
+                await response.send(event, context, response.SUCCESS, {});
+              } else if (event.RequestType === 'Create' || event.RequestType === 'Update') {
+                const networkData = await getData();
+                const instanceData = await ec2.send(new DescribeInstancesCommand({
+                  InstanceIds: [event.ResourceProperties.InstanceId]
+                }));
+                const instance = instanceData.Reservations[0].Instances[0];
+                console.log(`Instance data: ${JSON.stringify(instance)}`);
+                const network = networkData[instance.InstanceType];
+                let networkMaximum = undefined;
+                let networkBurst = undefined;
+                let networkBaseline = undefined;
+                if (network !== undefined) {
+                  if (network.baseline !== undefined && network.burst !== undefined) {
+                    networkBaseline = network.baseline;
+                    networkBurst = network.burst;
+                  } else if (network.baseline !== undefined) {
+                    networkMaximum = network.baseline;
+                  }
                 } else {
-                  ec2.send(new DescribeInstancesCommand({
-                    InstanceIds: [event.ResourceProperties.InstanceId]
-                  }), (err, instanceData) => {
-                    if (err) {
-                      console.log(`Error: ${JSON.stringify(err)}`);
-                      response.send(event, context, response.FAILED, {});
-                    } else {
-                      const instance = instanceData.Reservations[0].Instances[0];
-                      console.log(`Instance data: ${JSON.stringify(instance)}`);
-                      const network = networkData[instance.InstanceType];
-                      let networkMaximum = undefined;
-                      let networkBurst = undefined;
-                      let networkBaseline = undefined;
-                      if (network !== undefined) {
-                        if (network.baseline !== undefined && network.burst !== undefined) {
-                          networkBaseline = network.baseline;
-                          networkBurst = network.burst;
-                        } else if (network.baseline !== undefined) {
-                          networkMaximum = network.baseline;
-                        }
-                      } else {
-                        console.log(`No network data found for instance #${event.ResourceProperties.InstanceId} of type ${instance.InstanceType}`);
-                      }
-                      response.send(event, context, response.SUCCESS, {
-                        InstanceType: instance.InstanceType,
-                        NetworkMaximum: format(networkMaximum, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
-                        NetworkBurst: format(networkBurst, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
-                        NetworkBaseline: format(networkBaseline, event.ResourceProperties.NetworkUtilizationThreshold) // in Gbit/s
-                      }, event.ResourceProperties.InstanceId);
-                    }
-                  });
+                  console.log(`No network data found for instance #${event.ResourceProperties.InstanceId} of type ${instance.InstanceType}`);
                 }
-              });
-            } else {
-              cb(new Error(`unsupported RequestType: ${event.RequestType}`));
+                await response.send(event, context, response.SUCCESS, {
+                  InstanceType: instance.InstanceType,
+                  NetworkMaximum: format(networkMaximum, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
+                  NetworkBurst: format(networkBurst, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
+                  NetworkBaseline: format(networkBaseline, event.ResourceProperties.NetworkUtilizationThreshold) // in Gbit/s
+                }, event.ResourceProperties.InstanceId);
+              } else {
+                throw new Error(`unsupported RequestType: ${event.RequestType}`);
+              }
+            } catch (err) {
+              console.log(err);
+              await response.send(event, context, response.FAILED, {});
             }
           };
       Handler: 'index.handler'
       MemorySize: 128
       Role: !GetAtt 'LambdaRole.Arn'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
       Timeout: 60
   LambdaLogGroup:
     Type: 'AWS::Logs::LogGroup'
@@ -463,4 +444,4 @@ Outputs:
     Value: 'marbot-ec2-instances'
   StackVersion:
     Description: 'Stack version.'
-    Value: '2.7.0'
+    Value: '2.8.0'
