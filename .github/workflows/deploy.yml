@@ -12,10 +12,10 @@ defaults:
     shell: bash
 jobs:
   deploy:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
-    - uses: actions/checkout@v4
-    - uses: aws-actions/configure-aws-credentials@v4
+    - uses: actions/checkout@v7
+    - uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: arn:aws:iam::853553028582:role/github-openid-connect
         role-session-name: github-actions-monitoring-jump-start

@@ -92,7 +92,7 @@ Resources:
           {
             "Type": "monitoring-jump-start-connection",
             "StackTemplate": "marbot-cloudformation-drift",
-            "StackVersion": "1.7.0",
+            "StackVersion": "1.8.0",
             "Partition": "${AWS::Partition}",
             "AccountId": "${AWS::AccountId}",
             "Region": "${AWS::Region}",
@@ -149,7 +149,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupTrigger.Arn'
   RoleFetchDriftStatus:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -171,7 +171,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupFetchDriftStatus.Arn'
   RoleStartDriftDetection:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -197,7 +197,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupStartDriftDetection.Arn'
   RoleFetchDetectionStatus:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -219,7 +219,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupFetchDetectionStatus.Arn'
   RoleSendDriftNotification:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -241,7 +241,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupSendDriftNotification.Arn'
   Permission:
     Type: 'AWS::Lambda::Permission'
     Properties:
@@ -425,7 +425,9 @@ Resources:
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupTrigger
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleTrigger.Arn'
@@ -435,7 +437,6 @@ Resources:
           STACK_REGEXP: !Ref StackRegularExpression
       Code:
         ZipFile: |
-          'use strict';
           const { CloudFormationClient, ListStacksCommand } = require('@aws-sdk/client-cloudformation');
           const cloudformation = new CloudFormationClient({apiVersion: '2010-05-15'});
           const { SFNClient, StartExecutionCommand } = require('@aws-sdk/client-sfn');
@@ -453,32 +454,32 @@ Resources:
               await stepfunctions.send(new StartExecutionCommand({stateMachineArn: process.env.STATEMACHINE_ARN, input: JSON.stringify({stackName: stack.StackName})}));
             }
             if (listStacksResult.NextToken) {
-              trigger(listStacksResult.NextToken);
+              await trigger(listStacksResult.NextToken);
             }
           };
-          exports.handler = async (event, context) => {
+          exports.handler = async function (event) {
             await trigger();
             return event;
           };
   LogGroupTrigger:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionTrigger}'
       RetentionInDays: 14
   FunctionFetchDriftStatus: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupFetchDriftStatus
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleFetchDriftStatus.Arn'
       Code:
         ZipFile: |
-          'use strict';
           const { CloudFormationClient, DescribeStacksCommand } = require('@aws-sdk/client-cloudformation');
           const cloudformation = new CloudFormationClient({apiVersion: '2010-05-15'});
-          exports.handler = async (event, context) => {
+          exports.handler = async function (event) {
             const result = await cloudformation.send(new DescribeStacksCommand({StackName: event.stackName}));
             const driftStatus = result.Stacks[0].DriftInformation.StackDriftStatus;
             const arn = result.Stacks[0].StackId;
@@ -487,57 +488,58 @@ Resources:
   LogGroupFetchDriftStatus:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionFetchDriftStatus}'
       RetentionInDays: 14
   FunctionStartDriftDetection: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupStartDriftDetection
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleStartDriftDetection.Arn'
       Code:
         ZipFile: |
-          'use strict';
           const { CloudFormationClient, DetectStackDriftCommand } = require('@aws-sdk/client-cloudformation');
           const cloudformation = new CloudFormationClient({apiVersion: '2010-05-15'});
-          exports.handler = async (event, context) => {
+          exports.handler = async function (event) {
             const result = await cloudformation.send(new DetectStackDriftCommand({StackName: event.stackName}));
             return Object.assign({}, event, {stackDriftDetectionId: result.StackDriftDetectionId});
           };
   LogGroupStartDriftDetection:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionStartDriftDetection}'
       RetentionInDays: 14
   FunctionFetchDetectionStatus: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupFetchDetectionStatus
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleFetchDetectionStatus.Arn'
       Code:
         ZipFile: |
-          'use strict';
           const { CloudFormationClient, DescribeStackDriftDetectionStatusCommand } = require('@aws-sdk/client-cloudformation');
           const cloudformation = new CloudFormationClient({apiVersion: '2010-05-15'});
-          exports.handler = async (event, context) => {
+          exports.handler = async function (event) {
             const result = await cloudformation.send(new DescribeStackDriftDetectionStatusCommand({StackDriftDetectionId: event.stackDriftDetectionId}));
             return Object.assign({}, event, {detectionStatus: result.DetectionStatus, latestDriftStatus: result.StackDriftStatus});
           };
   LogGroupFetchDetectionStatus:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionFetchDetectionStatus}'
       RetentionInDays: 14
   FunctionSendDriftNotification: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupSendDriftNotification
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleSendDriftNotification.Arn'
@@ -548,11 +550,10 @@ Resources:
           TOPIC_ARN: !Ref Topic
       Code:
         ZipFile: |
-          'use strict';
           const querystring = require('querystring');
           const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
           const sns = new SNSClient({apiVersion: '2010-03-31'});
-          exports.handler = async (event, context) => {
+          exports.handler = async function (event) {
             const url = `https://console.aws.amazon.com/cloudformation/home?region=${process.env.REGION}#/stacks/drifts?stackId=${querystring.escape(event.stackArn)}`;
             const msg = {
               Account: process.env.ACCOUNT,
@@ -576,7 +577,6 @@ Resources:
   LogGroupSendDriftNotification:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionSendDriftNotification}'
       RetentionInDays: 14
 Outputs:
   StackName:
@@ -587,4 +587,4 @@ Outputs:
     Value: 'marbot-cloudformation-drift'
   StackVersion:
     Description: 'Stack version.'
-    Value: '1.7.0'
+    Value: '1.8.0'

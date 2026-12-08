@@ -13,7 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'marbot.io: EC2 instances (up to ten) monitoring (https://github.com/marbot-io/monitoring-jump-start)'
+Transform: 'AWS::LanguageExtensions'
+Description: 'marbot.io: EC2 instances monitoring (https://github.com/marbot-io/monitoring-jump-start)'
 Metadata:
   'AWS::CloudFormation::Interface':
     ParameterGroups:
@@ -26,7 +27,6 @@ Metadata:
         default: 'EC2'
       Parameters:
       - InstanceIds
-      - NumberOfInstanceIds
     - Label:
         default: 'Thresholds'
       Parameters:
@@ -45,14 +45,8 @@ Parameters:
     Default: v1
     AllowedValues: [v1, dev]
   InstanceIds:
-    Description: 'The instance IDs of up to ten EC2 instances that you want to monitor.'
+    Description: 'The instance IDs of EC2 instances that you want to monitor.'
     Type: 'List<AWS::EC2::Instance::Id>'
-  NumberOfInstanceIds:
-    Description: 'The number of InstanceIds you entered (needs to be provided because CloudFormation can not count).'
-    Type: 'Number'
-    Default: 1
-    MinValue: 1
-    MaxValue: 10
   CPUUtilizationThreshold:
     Description: 'The maximum percentage of CPU utilization (set to -1 to disable).'
     Type: Number
@@ -82,27 +76,6 @@ Parameters:
     Default: 80
     MinValue: -1
     MaxValue: 100
-Conditions:
-  Has1: !Equals [!Ref NumberOfInstanceIds, 1]
-  Has2: !Equals [!Ref NumberOfInstanceIds, 2]
-  Has3: !Equals [!Ref NumberOfInstanceIds, 3]
-  Has4: !Equals [!Ref NumberOfInstanceIds, 4]
-  Has5: !Equals [!Ref NumberOfInstanceIds, 5]
-  Has6: !Equals [!Ref NumberOfInstanceIds, 6]
-  Has7: !Equals [!Ref NumberOfInstanceIds, 7]
-  Has8: !Equals [!Ref NumberOfInstanceIds, 8]
-  Has9: !Equals [!Ref NumberOfInstanceIds, 9]
-  Has10: !Equals [!Ref NumberOfInstanceIds, 10]
-  HasInstance0Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7, !Condition Has6, !Condition Has5, !Condition Has4, !Condition Has3, !Condition Has2, !Condition Has1]
-  HasInstance1Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7, !Condition Has6, !Condition Has5, !Condition Has4, !Condition Has3, !Condition Has2]
-  HasInstance2Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7, !Condition Has6, !Condition Has5, !Condition Has4, !Condition Has3]
-  HasInstance3Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7, !Condition Has6, !Condition Has5, !Condition Has4]
-  HasInstance4Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7, !Condition Has6, !Condition Has5]
-  HasInstance5Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7, !Condition Has6]
-  HasInstance6Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8, !Condition Has7]
-  HasInstance7Id: !Or [!Condition Has10, !Condition Has9, !Condition Has8]
-  HasInstance8Id: !Or [!Condition Has10, !Condition Has9]
-  HasInstance9Id: !Condition Has10
 Resources:
   ##########################################################################
   #                                                                        #
@@ -166,7 +139,7 @@ Resources:
           {
             "Type": "monitoring-jump-start-connection",
             "StackTemplate": "marbot-ec2-instances",
-            "StackVersion": "2.7.0",
+            "StackVersion": "3.0.0",
             "Partition": "${AWS::Partition}",
             "AccountId": "${AWS::AccountId}",
             "Region": "${AWS::Region}",
@@ -178,161 +151,32 @@ Resources:
   #                                 ALARMS                                 #
   #                                                                        #
   ##########################################################################
-  Instance0NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance0Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [0, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance1NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance1Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [1, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance2NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance2Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [2, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance3NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance3Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [3, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance4NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance4Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [4, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance5NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance5Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [5, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance6NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance6Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [6, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance7NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance7Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [7, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance8NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance8Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [8, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
-  Instance9NestedStack:
-    DependsOn: [TopicEndpointSubscription, LambdaPolicy]
-    Condition: HasInstance9Id
-    Type: 'AWS::CloudFormation::Stack'
-    Properties:
-      Parameters:
-        Topic: !Ref Topic
-        CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-        InstanceId: !Select [9, !Ref InstanceIds]
-        CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-        CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-        EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-        EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-        NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-      TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
+  'Fn::ForEach::NestedStack':
+  - InstanceId
+  - !Ref InstanceIds
+  - 'NestedStack&{InstanceId}':
+      DependsOn: [TopicEndpointSubscription]
+      Type: 'AWS::CloudFormation::Stack'
+      Properties:
+        Parameters:
+          Topic: !Ref Topic
+          CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
+          InstanceId: !Ref InstanceId
+          CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
+          CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
+          EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
+          EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
+          NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
+        TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
   ##########################################################################
   #                                                                        #
   #                            CUSTOM RESOURCES                            #
   #                                                                        #
   ##########################################################################
+  LambdaLogGroup:
+    Type: 'AWS::Logs::LogGroup'
+    Properties:
+      RetentionInDays: 14
   LambdaRole:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -344,52 +188,35 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'LambdaLogGroup.Arn'
       - PolicyName: ec2
         PolicyDocument:
           Statement:
           - Effect: Allow
             Action: 'ec2:DescribeInstances'
             Resource: '*'
-  LambdaPolicy:
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'LambdaLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref LambdaRole
   LambdaFunction: # needs no monitoring because it is used as a custom resource
     Type: 'AWS::Lambda::Function'
     Properties:
       Code:
         ZipFile: |
-          'use strict';
-          const https = require('https');
           const response = require('cfn-response');
           const { EC2Client, DescribeInstancesCommand } = require('@aws-sdk/client-ec2');
           const ec2 = new EC2Client({apiVersion: '2016-11-15'});
-          function getData(cb) {
-            https.get('https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/data/network.json', (res) => {
-              if (res.statusCode === 200) {
-                const chunks = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                  const body = Buffer.concat(chunks);
-                  const json = body.toString('utf8');
-                  const data = JSON.parse(json);
-                  cb(null, data);
-                });
-                } else {
-                  cb(new Error(`unexpeczted status code: ${res.statusCode}`));
-                }
-            }).on('error', (err) => {
-              cb(err);
-            });
+          async function getData() {
+            const response = await fetch('https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/data/network.json', {signal: AbortSignal.timeout(10000)});
+            if (response.status === 200) {
+              return response.json();
+            } else {
+              throw new Error(`unexpected status code: ${response.status}`);
+            }
           }
           function format(n, networkUtilizationThreshold) {
             if (n === undefined) {
@@ -397,63 +224,53 @@ Resources:
             }
             return Math.round(n * networkUtilizationThreshold) / 100;
           }
-          exports.handler = (event, context) => {
+          exports.handler = async function (event, context) {
             console.log(`Invoke: ${JSON.stringify(event)}`);
-            if (event.RequestType === 'Delete') {
-              response.send(event, context, response.SUCCESS, {});
-            } else if (event.RequestType === 'Create' || event.RequestType === 'Update') {
-              getData((err, networkData) => {
-                if (err) {
-                  console.log(`Error: ${JSON.stringify(err)}`);
-                  response.send(event, context, response.FAILED, {});
+            try {
+              if (event.RequestType === 'Delete') {
+                await response.send(event, context, response.SUCCESS, {});
+              } else if (event.RequestType === 'Create' || event.RequestType === 'Update') {
+                const networkData = await getData();
+                const instanceData = await ec2.send(new DescribeInstancesCommand({
+                  InstanceIds: [event.ResourceProperties.InstanceId]
+                }));
+                const instance = instanceData.Reservations[0].Instances[0];
+                console.log(`Instance data: ${JSON.stringify(instance)}`);
+                const network = networkData[instance.InstanceType];
+                let networkMaximum = undefined;
+                let networkBurst = undefined;
+                let networkBaseline = undefined;
+                if (network !== undefined) {
+                  if (network.baseline !== undefined && network.burst !== undefined) {
+                    networkBaseline = network.baseline;
+                    networkBurst = network.burst;
+                  } else if (network.baseline !== undefined) {
+                    networkMaximum = network.baseline;
+                  }
                 } else {
-                  ec2.send(new DescribeInstancesCommand({
-                    InstanceIds: [event.ResourceProperties.InstanceId]
-                  }), (err, instanceData) => {
-                    if (err) {
-                      console.log(`Error: ${JSON.stringify(err)}`);
-                      response.send(event, context, response.FAILED, {});
-                    } else {
-                      const instance = instanceData.Reservations[0].Instances[0];
-                      console.log(`Instance data: ${JSON.stringify(instance)}`);
-                      const network = networkData[instance.InstanceType];
-                      let networkMaximum = undefined;
-                      let networkBurst = undefined;
-                      let networkBaseline = undefined;
-                      if (network !== undefined) {
-                        if (network.baseline !== undefined && network.burst !== undefined) {
-                          networkBaseline = network.baseline;
-                          networkBurst = network.burst;
-                        } else if (network.baseline !== undefined) {
-                          networkMaximum = network.baseline;
-                        }
-                      } else {
-                        console.log(`No network data found for instance #${event.ResourceProperties.InstanceId} of type ${instance.InstanceType}`);
-                      }
-                      response.send(event, context, response.SUCCESS, {
-                        InstanceType: instance.InstanceType,
-                        NetworkMaximum: format(networkMaximum, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
-                        NetworkBurst: format(networkBurst, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
-                        NetworkBaseline: format(networkBaseline, event.ResourceProperties.NetworkUtilizationThreshold) // in Gbit/s
-                      }, event.ResourceProperties.InstanceId);
-                    }
-                  });
+                  console.log(`No network data found for instance #${event.ResourceProperties.InstanceId} of type ${instance.InstanceType}`);
                 }
-              });
-            } else {
-              cb(new Error(`unsupported RequestType: ${event.RequestType}`));
+                await response.send(event, context, response.SUCCESS, {
+                  InstanceType: instance.InstanceType,
+                  NetworkMaximum: format(networkMaximum, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
+                  NetworkBurst: format(networkBurst, event.ResourceProperties.NetworkUtilizationThreshold), // in Gbit/s
+                  NetworkBaseline: format(networkBaseline, event.ResourceProperties.NetworkUtilizationThreshold) // in Gbit/s
+                }, event.ResourceProperties.InstanceId);
+              } else {
+                throw new Error(`unsupported RequestType: ${event.RequestType}`);
+              }
+            } catch (err) {
+              console.log(err);
+              await response.send(event, context, response.FAILED, {});
             }
           };
       Handler: 'index.handler'
+      LoggingConfig:
+        LogGroup: !Ref LambdaLogGroup
       MemorySize: 128
       Role: !GetAtt 'LambdaRole.Arn'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
       Timeout: 60
-  LambdaLogGroup:
-    Type: 'AWS::Logs::LogGroup'
-    Properties:
-      LogGroupName: !Sub '/aws/lambda/${LambdaFunction}'
-      RetentionInDays: 14
 Outputs:
   StackName:
     Description: 'Stack name.'
@@ -463,4 +280,4 @@ Outputs:
     Value: 'marbot-ec2-instances'
   StackVersion:
     Description: 'Stack version.'
-    Value: '2.7.0'
+    Value: '3.0.0'

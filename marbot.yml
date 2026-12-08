@@ -525,7 +525,7 @@ Resources:
           {
             "Type": "monitoring-jump-start-connection",
             "StackTemplate": "marbot",
-            "StackVersion": "3.4.0",
+            "StackVersion": "3.5.0",
             "Partition": "${AWS::Partition}",
             "AccountId": "${AWS::AccountId}",
             "Region": "${AWS::Region}",
@@ -806,6 +806,14 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'CloudWatchAlarmFilterLogGroup.Arn'
       - PolicyName: filter
         PolicyDocument:
           Statement:
@@ -815,27 +823,15 @@ Resources:
           - Effect: Allow
             Action: 'sns:Publish'
             Resource: !Ref Topic
-  CloudWatchAlarmFilterPolicy:
-    Condition: CloudWatchAlarmEnabled
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'CloudWatchAlarmFilterLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref CloudWatchAlarmFilterRole
   CloudWatchAlarmFilterFunction: # Filter out alarms to trigger autoscaling actions
     Condition: CloudWatchAlarmEnabled
     DependsOn: TopicEndpointSubscription
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref CloudWatchAlarmFilterLogGroup
       MemorySize: 1024
       Timeout: 30
       Role: !GetAtt 'CloudWatchAlarmFilterRole.Arn'
@@ -844,7 +840,6 @@ Resources:
           TOPIC_ARN: !Ref Topic
       Code:
         ZipFile: |
-          'use strict';
           const { CloudWatchClient, DescribeAlarmsCommand } = require('@aws-sdk/client-cloudwatch');
           const cloudwatch = new CloudWatchClient({apiVersion: '2010-08-01'});
           const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
@@ -854,7 +849,7 @@ Resources:
             'OK': 'OKActions',
             'INSUFFICIENT_DATA':  'InsufficientDataActions'
           };
-          exports.handler = async (event) => {
+          exports.handler = async function (event) {
             console.log(JSON.stringify(event));
             const data = await cloudwatch.send(new DescribeAlarmsCommand({
               AlarmNames: [event.detail.alarmName],
@@ -924,7 +919,6 @@ Resources:
     Condition: CloudWatchAlarmEnabled
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${CloudWatchAlarmFilterFunction}'
       RetentionInDays: 14
   CloudWatchAlarmFilterPermissionFiredEvent:
     Condition: CloudWatchAlarmFiredEnabled
@@ -952,7 +946,6 @@ Resources:
       SourceArn: !GetAtt 'CloudWatchAlarmOrphanedEvent.Arn'
   CloudWatchAlarmFiredEvent:
     Condition: CloudWatchAlarmFiredEnabled
-    DependsOn: CloudWatchAlarmFilterPolicy
     Type: 'AWS::Events::Rule'
     Properties:
       Description: 'A CloudWatch Alarm fired. (created by marbot)'
@@ -1493,41 +1486,36 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'SecurityHubWorkflowLogGroup.Arn'
       - PolicyName: workflow
         PolicyDocument:
           Statement:
           - Effect: Allow
             Action: 'securityhub:BatchUpdateFindings'
             Resource: '*'
-  SecurityHubWorkflowPolicy:
-    Condition: SecurityHubFindingEnabled
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'SecurityHubWorkflowLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref SecurityHubWorkflowRole
   SecurityHubWorkflowFunction: # Set workflow status to notified
     Condition: SecurityHubFindingEnabled
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
-      Runtime: 'nodejs22.x'
+      Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref SecurityHubWorkflowLogGroup
       MemorySize: 1024
       Timeout: 30
       Role: !GetAtt 'SecurityHubWorkflowRole.Arn'
       Code:
         ZipFile: |
-          'use strict';
           const { SecurityHubClient, BatchUpdateFindingsCommand } = require('@aws-sdk/client-securityhub');
           const securityhub = new SecurityHubClient({apiVersion: '2018-10-26'});
-          exports.handler = async (event) => {
+          exports.handler = async function (event) {
             console.log(JSON.stringify(event));
             await securityhub.send(new BatchUpdateFindingsCommand({
               FindingIdentifiers: event.detail.findings.map((finding) => ({
@@ -1581,7 +1569,6 @@ Resources:
     Condition: SecurityHubFindingEnabled
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${SecurityHubWorkflowFunction}'
       RetentionInDays: 14
   SecurityHubWorkflowPermissionFindingEvent:
     Condition: SecurityHubFindingEnabled
@@ -2032,7 +2019,7 @@ Resources:
   #                                  TEST                                  #
   #                                                                        #
   ##########################################################################
-  TestAlert:
+  TestAlertV2:
     Condition: TestEnabled
     Type: 'Custom::Test'
     Version: '1.0'
@@ -2046,56 +2033,7 @@ Resources:
     Condition: TestEnabled
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
       RetentionInDays: 14
-  TestAlertFunction: # needs no monitoring because it is used as a custom resource
-    Condition: TestEnabled
-    Type: 'AWS::Lambda::Function'
-    Properties:
-      Code:
-        ZipFile: |
-          'use strict';
-          const https = require('https');
-          const querystring = require('querystring');
-          const response = require('cfn-response');
-          exports.handler = (event, context, cb) => {
-            console.log(JSON.stringify(event));
-            if (event.RequestType === 'Create' || event.RequestType === 'Update') {
-              const alert = {
-                AccountId: event.ResourceProperties.AccountId,
-                Region: event.ResourceProperties.Region,
-                Message: 'Test alert'
-              };
-              const req = https.request({
-                hostname: 'api.marbot.io',
-                path: `/${event.ResourceProperties.Stage}/endpoint/${event.ResourceProperties.EndpointId}?${querystring.stringify(alert)}`,
-                method: 'GET'
-              }, (res) => {
-                res.on('data', () => {});
-                res.on('end', () => {
-                  if (res.statusCode === 204) {
-                    response.send(event, context, response.SUCCESS, {});
-                  } else {
-                    console.log(`unexpected status code ${res.statusCode}`);
-                    response.send(event, context, response.FAILED, {});
-                  }
-                });
-              });
-              req.on('error', (e) => {
-                console.log(JSON.stringify(err));
-                response.send(event, context, response.FAILED, {});
-              });
-              req.end();
-            } else {
-              response.send(event, context, response.SUCCESS, {});
-            }
-          };
-      FunctionName: !Ref 'AWS::StackName'
-      Handler: 'index.handler'
-      MemorySize: 128
-      Role: !GetAtt 'TestAlertFunctionRole.Arn'
-      Runtime: 'nodejs22.x'
-      Timeout: 30
   TestAlertFunctionRole:
     Condition: TestEnabled
     Type: 'AWS::IAM::Role'
@@ -2116,6 +2054,46 @@ Resources:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
             Resource: !GetAtt 'TestAlertFunctionLogGroup.Arn'
+  TestAlertFunction: # needs no monitoring because it is used as a custom resource
+    Condition: TestEnabled
+    Type: 'AWS::Lambda::Function'
+    Properties:
+      Code:
+        ZipFile: |
+          const response = require('cfn-response');
+          exports.handler = async function (event, context) {
+            console.log(`Invoke: ${JSON.stringify(event)}`);
+            try {
+              if (event.RequestType === 'Delete') {
+                await response.send(event, context, response.SUCCESS, {});
+              } else if (event.RequestType === 'Create' || event.RequestType === 'Update') {
+                const alert = {
+                  AccountId: event.ResourceProperties.AccountId,
+                  Region: event.ResourceProperties.Region,
+                  Message: 'Test alert'
+                };
+                const res = await fetch(`https://api.marbot.io/${event.ResourceProperties.Stage}/endpoint/${event.ResourceProperties.EndpointId}?${new URLSearchParams(alert)}`, {signal: AbortSignal.timeout(10000)});
+                if (res.status === 204) {
+                  await response.send(event, context, response.SUCCESS, {});
+                } else {
+                  console.log(`unexpected status code ${res.status}`);
+                  await response.send(event, context, response.FAILED, {});
+                }
+              } else {
+                throw new Error(`unsupported RequestType: ${event.RequestType}`);
+              }
+            } catch (err) {
+              console.log(err);
+              await response.send(event, context, response.FAILED, {});
+            }
+          };
+      Handler: 'index.handler'
+      LoggingConfig:
+        LogGroup: !Ref TestAlertFunctionLogGroup
+      MemorySize: 128
+      Role: !GetAtt 'TestAlertFunctionRole.Arn'
+      Runtime: 'nodejs26.x'
+      Timeout: 30
 Outputs:
   StackName:
     Description: 'Stack name.'
@@ -2125,7 +2103,7 @@ Outputs:
     Value: 'marbot'
   StackVersion:
     Description: 'Stack version.'
-    Value: '3.4.0'
+    Value: '3.5.0'
   TopicName:
     Description: 'The name of the SNS topic.'
     Value: !GetAtt 'Topic.TopicName'
