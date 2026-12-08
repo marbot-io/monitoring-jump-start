@@ -14,7 +14,7 @@
 # limitations under the License.
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: 'AWS::LanguageExtensions'
-Description: 'marbot.io: EC2 instances (up to ten) monitoring (https://github.com/marbot-io/monitoring-jump-start)'
+Description: 'marbot.io: EC2 instances monitoring (https://github.com/marbot-io/monitoring-jump-start)'
 Metadata:
   'AWS::CloudFormation::Interface':
     ParameterGroups:
@@ -45,7 +45,7 @@ Parameters:
     Default: v1
     AllowedValues: [v1, dev]
   InstanceIds:
-    Description: 'The instance IDs of up to ten EC2 instances that you want to monitor.'
+    Description: 'The instance IDs of EC2 instances that you want to monitor.'
     Type: 'List<AWS::EC2::Instance::Id>'
   CPUUtilizationThreshold:
     Description: 'The maximum percentage of CPU utilization (set to -1 to disable).'
@@ -155,7 +155,7 @@ Resources:
     - InstanceId
     - !Ref InstanceIds
     - 'NestedStack&{InstanceId}':
-        DependsOn: [TopicEndpointSubscription, LambdaPolicy]
+        DependsOn: [TopicEndpointSubscription]
         Type: 'AWS::CloudFormation::Stack'
         Properties:
           Parameters:
@@ -173,6 +173,10 @@ Resources:
   #                            CUSTOM RESOURCES                            #
   #                                                                        #
   ##########################################################################
+  LambdaLogGroup:
+    Type: 'AWS::Logs::LogGroup'
+    Properties:
+      RetentionInDays: 14
   LambdaRole:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -184,25 +188,20 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'LambdaLogGroup.Arn'
       - PolicyName: ec2
         PolicyDocument:
           Statement:
           - Effect: Allow
             Action: 'ec2:DescribeInstances'
             Resource: '*'
-  LambdaPolicy:
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'LambdaLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref LambdaRole
   LambdaFunction: # needs no monitoring because it is used as a custom resource
     Type: 'AWS::Lambda::Function'
     Properties:
@@ -266,15 +265,12 @@ Resources:
             }
           };
       Handler: 'index.handler'
+      LoggingConfig:
+        LogGroup: !Ref LambdaLogGroup
       MemorySize: 128
       Role: !GetAtt 'LambdaRole.Arn'
       Runtime: 'nodejs26.x'
       Timeout: 60
-  LambdaLogGroup:
-    Type: 'AWS::Logs::LogGroup'
-    Properties:
-      LogGroupName: !Sub '/aws/lambda/${LambdaFunction}'
-      RetentionInDays: 14
 Outputs:
   StackName:
     Description: 'Stack name.'

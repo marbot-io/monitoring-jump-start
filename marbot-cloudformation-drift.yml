@@ -149,7 +149,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupTrigger.Arn'
   RoleFetchDriftStatus:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -171,7 +171,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupFetchDriftStatus.Arn'
   RoleStartDriftDetection:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -197,7 +197,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupStartDriftDetection.Arn'
   RoleFetchDetectionStatus:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -219,7 +219,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupFetchDetectionStatus.Arn'
   RoleSendDriftNotification:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -241,7 +241,7 @@ Resources:
             Action:
             - 'logs:CreateLogStream'
             - 'logs:PutLogEvents'
-            Resource: '*'
+            Resource: !GetAtt 'LogGroupSendDriftNotification.Arn'
   Permission:
     Type: 'AWS::Lambda::Permission'
     Properties:
@@ -426,6 +426,8 @@ Resources:
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupTrigger
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleTrigger.Arn'
@@ -462,13 +464,14 @@ Resources:
   LogGroupTrigger:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionTrigger}'
       RetentionInDays: 14
   FunctionFetchDriftStatus: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupFetchDriftStatus
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleFetchDriftStatus.Arn'
@@ -485,13 +488,14 @@ Resources:
   LogGroupFetchDriftStatus:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionFetchDriftStatus}'
       RetentionInDays: 14
   FunctionStartDriftDetection: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupStartDriftDetection
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleStartDriftDetection.Arn'
@@ -506,13 +510,14 @@ Resources:
   LogGroupStartDriftDetection:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionStartDriftDetection}'
       RetentionInDays: 14
   FunctionFetchDetectionStatus: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupFetchDetectionStatus
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleFetchDetectionStatus.Arn'
@@ -527,13 +532,14 @@ Resources:
   LogGroupFetchDetectionStatus:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionFetchDetectionStatus}'
       RetentionInDays: 14
   FunctionSendDriftNotification: # no monitoring needed because function is invoked by StepFunctions
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref LogGroupSendDriftNotification
       MemorySize: 128
       Timeout: 30
       Role: !GetAtt 'RoleSendDriftNotification.Arn'
@@ -571,7 +577,6 @@ Resources:
   LogGroupSendDriftNotification:
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${FunctionSendDriftNotification}'
       RetentionInDays: 14
 Outputs:
   StackName:

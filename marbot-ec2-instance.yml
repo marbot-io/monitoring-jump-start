@@ -397,7 +397,6 @@ Resources:
       TreatMissingData: notBreaching
   InstanceDetails:
     Type: 'Custom::InstanceDetails'
-    DependsOn: LambdaPolicy
     Version: '1.0'
     Properties:
       InstanceId: !Ref InstanceId
@@ -408,6 +407,10 @@ Resources:
   #                            CUSTOM RESOURCES                            #
   #                                                                        #
   ##########################################################################
+  LambdaLogGroup:
+    Type: 'AWS::Logs::LogGroup'
+    Properties:
+      RetentionInDays: 14
   LambdaRole:
     Type: 'AWS::IAM::Role'
     Properties:
@@ -419,25 +422,20 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'LambdaLogGroup.Arn'
       - PolicyName: ec2
         PolicyDocument:
           Statement:
           - Effect: Allow
             Action: 'ec2:DescribeInstances'
             Resource: '*'
-  LambdaPolicy:
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'LambdaLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref LambdaRole
   LambdaFunction: # needs no monitoring because it is used as a custom resource
     Type: 'AWS::Lambda::Function'
     Properties:
@@ -501,15 +499,12 @@ Resources:
             }
           };
       Handler: 'index.handler'
+      LoggingConfig:
+        LogGroup: !Ref LambdaLogGroup
       MemorySize: 128
       Role: !GetAtt 'LambdaRole.Arn'
       Runtime: 'nodejs26.x'
       Timeout: 60
-  LambdaLogGroup:
-    Type: 'AWS::Logs::LogGroup'
-    Properties:
-      LogGroupName: !Sub '/aws/lambda/${LambdaFunction}'
-      RetentionInDays: 14
 Outputs:
   StackName:
     Description: 'Stack name.'

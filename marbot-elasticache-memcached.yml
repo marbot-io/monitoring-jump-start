@@ -212,6 +212,37 @@ Resources:
   #                            CUSTOM RESOURCES                            #
   #                                                                        #
   ##########################################################################
+  CustomNotificationTopicConfigurationFunctionLogGroup:
+    Type: 'AWS::Logs::LogGroup'
+    Properties:
+      RetentionInDays: 14
+  CustomNotificationTopicConfigurationRole:
+    Type: 'AWS::IAM::Role'
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: 'lambda.amazonaws.com'
+          Action: 'sts:AssumeRole'
+      Policies:
+      - PolicyName: 'lambda'
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'CustomNotificationTopicConfigurationFunctionLogGroup.Arn'
+      - PolicyName: cloudwatch
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'elasticache:DescribeCacheClusters'
+            - 'elasticache:ModifyCacheCluster'
+            Resource: '*'
   CustomNotificationTopicConfigurationFunction: # needs no monitoring because it is used as a custom resource
     Type: 'AWS::Lambda::Function'
     Properties:
@@ -220,7 +251,6 @@ Resources:
           const response = require('cfn-response');
           const { ElastiCacheClient, DescribeCacheClustersCommand, ModifyCacheClusterCommand } = require('@aws-sdk/client-elasticache');
           const elasticache = new ElastiCacheClient({apiVersion: '2015-02-02'});
-
           async function describe(cacheClusterId) {
             const data = await elasticache.send(new DescribeCacheClustersCommand({
               CacheClusterId: cacheClusterId,
@@ -289,31 +319,12 @@ Resources:
             }
           };
       Handler: 'index.handler'
+      LoggingConfig:
+        LogGroup: !Ref CustomNotificationTopicConfigurationFunctionLogGroup
       MemorySize: 128
       Role: !GetAtt 'CustomNotificationTopicConfigurationRole.Arn'
       Runtime: 'nodejs26.x'
       Timeout: 10
-  CustomNotificationTopicConfigurationRole:
-    Type: 'AWS::IAM::Role'
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-        - Effect: Allow
-          Principal:
-            Service: 'lambda.amazonaws.com'
-          Action: 'sts:AssumeRole'
-      ManagedPolicyArns:
-      - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
-      Policies:
-      - PolicyName: cloudwatch
-        PolicyDocument:
-          Statement:
-          - Effect: Allow
-            Action:
-            - 'elasticache:DescribeCacheClusters'
-            - 'elasticache:ModifyCacheCluster'
-            Resource: '*'
 Outputs:
   StackName:
     Description: 'Stack name.'

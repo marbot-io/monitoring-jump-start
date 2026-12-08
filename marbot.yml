@@ -806,6 +806,14 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'CloudWatchAlarmFilterLogGroup.Arn'
       - PolicyName: filter
         PolicyDocument:
           Statement:
@@ -815,20 +823,6 @@ Resources:
           - Effect: Allow
             Action: 'sns:Publish'
             Resource: !Ref Topic
-  CloudWatchAlarmFilterPolicy:
-    Condition: CloudWatchAlarmEnabled
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'CloudWatchAlarmFilterLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref CloudWatchAlarmFilterRole
   CloudWatchAlarmFilterFunction: # Filter out alarms to trigger autoscaling actions
     Condition: CloudWatchAlarmEnabled
     DependsOn: TopicEndpointSubscription
@@ -836,6 +830,8 @@ Resources:
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref CloudWatchAlarmFilterLogGroup
       MemorySize: 1024
       Timeout: 30
       Role: !GetAtt 'CloudWatchAlarmFilterRole.Arn'
@@ -923,7 +919,6 @@ Resources:
     Condition: CloudWatchAlarmEnabled
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${CloudWatchAlarmFilterFunction}'
       RetentionInDays: 14
   CloudWatchAlarmFilterPermissionFiredEvent:
     Condition: CloudWatchAlarmFiredEnabled
@@ -951,7 +946,6 @@ Resources:
       SourceArn: !GetAtt 'CloudWatchAlarmOrphanedEvent.Arn'
   CloudWatchAlarmFiredEvent:
     Condition: CloudWatchAlarmFiredEnabled
-    DependsOn: CloudWatchAlarmFilterPolicy
     Type: 'AWS::Events::Rule'
     Properties:
       Description: 'A CloudWatch Alarm fired. (created by marbot)'
@@ -1492,32 +1486,28 @@ Resources:
             Service: 'lambda.amazonaws.com'
           Action: 'sts:AssumeRole'
       Policies:
+      - PolicyName: lambda
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'SecurityHubWorkflowLogGroup.Arn'
       - PolicyName: workflow
         PolicyDocument:
           Statement:
           - Effect: Allow
             Action: 'securityhub:BatchUpdateFindings'
             Resource: '*'
-  SecurityHubWorkflowPolicy:
-    Condition: SecurityHubFindingEnabled
-    Type: 'AWS::IAM::Policy'
-    Properties:
-      PolicyDocument:
-        Statement:
-        - Effect: Allow
-          Action:
-          - 'logs:CreateLogStream'
-          - 'logs:PutLogEvents'
-          Resource: !GetAtt 'SecurityHubWorkflowLogGroup.Arn'
-      PolicyName: lambda
-      Roles:
-      - !Ref SecurityHubWorkflowRole
   SecurityHubWorkflowFunction: # Set workflow status to notified
     Condition: SecurityHubFindingEnabled
     Type: 'AWS::Lambda::Function'
     Properties:
       Handler: 'index.handler'
       Runtime: 'nodejs26.x'
+      LoggingConfig:
+        LogGroup: !Ref SecurityHubWorkflowLogGroup
       MemorySize: 1024
       Timeout: 30
       Role: !GetAtt 'SecurityHubWorkflowRole.Arn'
@@ -1579,7 +1569,6 @@ Resources:
     Condition: SecurityHubFindingEnabled
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${SecurityHubWorkflowFunction}'
       RetentionInDays: 14
   SecurityHubWorkflowPermissionFindingEvent:
     Condition: SecurityHubFindingEnabled
@@ -2030,7 +2019,7 @@ Resources:
   #                                  TEST                                  #
   #                                                                        #
   ##########################################################################
-  TestAlert:
+  TestAlertV2:
     Condition: TestEnabled
     Type: 'Custom::Test'
     Version: '1.0'
@@ -2044,8 +2033,27 @@ Resources:
     Condition: TestEnabled
     Type: 'AWS::Logs::LogGroup'
     Properties:
-      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
       RetentionInDays: 14
+  TestAlertFunctionRole:
+    Condition: TestEnabled
+    Type: 'AWS::IAM::Role'
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: 'lambda.amazonaws.com'
+          Action: 'sts:AssumeRole'
+      Policies:
+      - PolicyName: 'lambda'
+        PolicyDocument:
+          Statement:
+          - Effect: Allow
+            Action:
+            - 'logs:CreateLogStream'
+            - 'logs:PutLogEvents'
+            Resource: !GetAtt 'TestAlertFunctionLogGroup.Arn'
   TestAlertFunction: # needs no monitoring because it is used as a custom resource
     Condition: TestEnabled
     Type: 'AWS::Lambda::Function'
@@ -2079,32 +2087,13 @@ Resources:
               await response.send(event, context, response.FAILED, {});
             }
           };
-      FunctionName: !Ref 'AWS::StackName'
       Handler: 'index.handler'
+      LoggingConfig:
+        LogGroup: !Ref TestAlertFunctionLogGroup
       MemorySize: 128
       Role: !GetAtt 'TestAlertFunctionRole.Arn'
       Runtime: 'nodejs26.x'
       Timeout: 30
-  TestAlertFunctionRole:
-    Condition: TestEnabled
-    Type: 'AWS::IAM::Role'
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-        - Effect: Allow
-          Principal:
-            Service: 'lambda.amazonaws.com'
-          Action: 'sts:AssumeRole'
-      Policies:
-      - PolicyName: 'lambda'
-        PolicyDocument:
-          Statement:
-          - Effect: Allow
-            Action:
-            - 'logs:CreateLogStream'
-            - 'logs:PutLogEvents'
-            Resource: !GetAtt 'TestAlertFunctionLogGroup.Arn'
 Outputs:
   StackName:
     Description: 'Stack name.'
