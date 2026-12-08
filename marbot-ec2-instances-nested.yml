@@ -15,7 +15,7 @@
 #
 # ONLY USE AS A NESTED STACK OF marbot-ec2-instances.yaml
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'marbot.io: EC2 instances (up to ten) monitoring [nested] (https://github.com/marbot-io/monitoring-jump-start)'
+Description: 'marbot.io: EC2 instances monitoring [nested] (https://github.com/marbot-io/monitoring-jump-start)'
 Parameters:
   Topic: # ARN
     Type: String
