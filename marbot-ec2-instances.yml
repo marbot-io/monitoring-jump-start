@@ -152,22 +152,22 @@ Resources:
   #                                                                        #
   ##########################################################################
   'Fn::ForEach::NestedStack':
-    - InstanceId
-    - !Ref InstanceIds
-    - 'NestedStack&{InstanceId}':
-        DependsOn: [TopicEndpointSubscription]
-        Type: 'AWS::CloudFormation::Stack'
-        Properties:
-          Parameters:
-            Topic: !Ref Topic
-            CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
-            InstanceId: !Ref InstanceId
-            CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
-            CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
-            EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
-            EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
-            NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
-          TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
+  - InstanceId
+  - !Ref InstanceIds
+  - 'NestedStack&{InstanceId}':
+      DependsOn: [TopicEndpointSubscription]
+      Type: 'AWS::CloudFormation::Stack'
+      Properties:
+        Parameters:
+          Topic: !Ref Topic
+          CustomResourceLambda: !GetAtt 'LambdaFunction.Arn'
+          InstanceId: !Ref InstanceId
+          CPUUtilizationThreshold: !Ref CPUUtilizationThreshold
+          CPUCreditBalanceThreshold: !Ref CPUCreditBalanceThreshold
+          EBSIOCreditBalanceThreshold: !Ref EBSIOCreditBalanceThreshold
+          EBSThroughputCreditBalanceThreshold: !Ref EBSThroughputCreditBalanceThreshold
+          NetworkUtilizationThreshold: !Ref NetworkUtilizationThreshold
+        TemplateURL: 'https://s3-eu-west-1.amazonaws.com/monitoring-jump-start/marbot-ec2-instances-nested.yml'
   ##########################################################################
   #                                                                        #
   #                            CUSTOM RESOURCES                            #
